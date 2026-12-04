@@ -37,7 +37,7 @@ dependencies = [
     "torchvision>=0.15.0",
     "onnx>=1.14.0",
     "onnxruntime>=1.17.0",  # Fast CPU inference for YOLO ONNX models
-    "mediapipe>=0.10.0",  # Face Mesh and Pose detection
+    "mediapipe>=0.10.0,<0.10.30",  # Solutions API (removed in 0.10.30+)
     "tqdm>=4.65.0",
     "rich>=13.7.1",
 ]

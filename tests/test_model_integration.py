@@ -53,20 +53,22 @@ class TestModelIntegration:
             assert True
 
     def test_mediapipe_integration(self, detector):
-        """Test MediaPipe pose integration"""
+        """Test MediaPipe pose integration (works with or without Solutions API)."""
         frame = np.zeros((100, 100, 3), dtype=np.uint8)
 
-        # Mock MediaPipe
-        with patch("mediapipe.solutions.pose.Pose") as mock_pose_class:
-            mock_pose = MagicMock()
-            mock_results = MagicMock()
-            mock_results.pose_landmarks = None
-            mock_pose.process.return_value = mock_results
-            mock_pose_class.return_value = mock_pose
+        mock_pose = MagicMock()
+        mock_results = MagicMock()
+        mock_results.pose_landmarks = None
+        mock_pose.process.return_value = mock_results
 
-            result = detector.detect_poses(frame)
-            assert isinstance(result, list)
-            assert result == []
+        detector.mediapipe_available = True
+        detector.pose = mock_pose
+        detector.mp_pose = MagicMock()
+
+        result = detector.detect_poses(frame)
+        assert isinstance(result, list)
+        assert result == []
+        mock_pose.process.assert_called()
 
     def test_cascade_classifier_integration(self, detector):
         """Test Haar Cascade classifier integration"""

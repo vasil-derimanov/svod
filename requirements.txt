@@ -17,7 +17,8 @@ onnx==1.19.0
 onnxruntime>=1.17.0  # Fast CPU inference for YOLO ONNX models
 
 # MediaPipe for advanced pose and face mesh detection
-mediapipe>=0.10.0  # Face Mesh (468 landmarks) and Pose detection
+# Pin <0.10.30: 0.10.30+ removed the Solutions API (mp.solutions) this project uses
+mediapipe==0.10.21
 
 # User experience and utilities
 tqdm==4.67.1

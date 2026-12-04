@@ -15,32 +15,46 @@ from typing import Any, Optional
 
 import svod_state
 
-# Provide a lightweight mediapipe stub when the package is unavailable so
-# integration tests relying on patching the module can still run.
-if "mediapipe" not in sys.modules:
+# Provide a lightweight mediapipe.solutions stub when the package is missing or
+# when a newer wheel shipped without the legacy Solutions API (0.10.30+).
+def _ensure_mediapipe_solutions_stub() -> None:
     try:
-        import mediapipe  # type: ignore  # noqa: F401
+        import mediapipe as _mp  # type: ignore
     except ImportError:
-        mediapipe_stub = types.ModuleType("mediapipe")
-        setattr(mediapipe_stub, "_SVOD_STUB", True)
+        _mp = types.ModuleType("mediapipe")
+        setattr(_mp, "_SVOD_STUB", True)
+        sys.modules["mediapipe"] = _mp
 
-        solutions_module = types.ModuleType("mediapipe.solutions")
-        pose_module = types.ModuleType("mediapipe.solutions.pose")
-        drawing_module = types.ModuleType("mediapipe.solutions.drawing_utils")
+    if hasattr(_mp, "solutions"):
+        return
 
-        class _PoseUnavailable:
-            def __init__(self, *args: Any, **kwargs: Any):
-                raise ImportError("mediapipe is not installed")
+    solutions_module = types.ModuleType("mediapipe.solutions")
+    pose_module = types.ModuleType("mediapipe.solutions.pose")
+    drawing_module = types.ModuleType("mediapipe.solutions.drawing_utils")
+    face_mesh_module = types.ModuleType("mediapipe.solutions.face_mesh")
 
-        setattr(pose_module, "Pose", _PoseUnavailable)
-        setattr(solutions_module, "pose", pose_module)
-        setattr(solutions_module, "drawing_utils", drawing_module)
-        setattr(mediapipe_stub, "solutions", solutions_module)
+    class _PoseUnavailable:
+        def __init__(self, *args: Any, **kwargs: Any):
+            raise ImportError("mediapipe Solutions API is not available")
 
-        sys.modules["mediapipe"] = mediapipe_stub
-        sys.modules["mediapipe.solutions"] = solutions_module
-        sys.modules["mediapipe.solutions.pose"] = pose_module
-        sys.modules["mediapipe.solutions.drawing_utils"] = drawing_module
+    class _FaceMeshUnavailable:
+        def __init__(self, *args: Any, **kwargs: Any):
+            raise ImportError("mediapipe Solutions API is not available")
+
+    setattr(pose_module, "Pose", _PoseUnavailable)
+    setattr(face_mesh_module, "FaceMesh", _FaceMeshUnavailable)
+    setattr(solutions_module, "pose", pose_module)
+    setattr(solutions_module, "drawing_utils", drawing_module)
+    setattr(solutions_module, "face_mesh", face_mesh_module)
+    setattr(_mp, "solutions", solutions_module)
+
+    sys.modules["mediapipe.solutions"] = solutions_module
+    sys.modules["mediapipe.solutions.pose"] = pose_module
+    sys.modules["mediapipe.solutions.drawing_utils"] = drawing_module
+    sys.modules["mediapipe.solutions.face_mesh"] = face_mesh_module
+
+
+_ensure_mediapipe_solutions_stub()
 
 # Global flag for MobileNet requirement override (used in WSL/Linux environments)
 svod_state.mobilenet_required_override = False
@@ -112,7 +126,7 @@ def install_required_packages():
         ("rich", "rich>=13.7.1"),  # Enhanced console output
     ]
 
-    optional_packages = [("mediapipe", "mediapipe>=0.10.0")]
+    optional_packages = [("mediapipe", "mediapipe==0.10.21")]
     if not is_apple_silicon():
         optional_packages.append(("openvino.tools", "openvino-dev"))
 
@@ -214,10 +228,20 @@ def _import_module(name: str):
     return __import__(name)
 
 
+def _import_openvino_optional() -> bool:
+    """Import OpenVINO when available; warn and continue if the wheel is broken."""
+    try:
+        _import_module("openvino")
+        return True
+    except Exception as e:  # ImportError, OSError/dlopen failures on macOS, etc.
+        print_warning(f"OpenVINO unavailable ({e}); MobileNet enhancement disabled")
+        return False
+
+
 try:
     _import_module("cv2")
     _import_module("numpy")
-    _import_module("openvino")
+    _import_openvino_optional()
     _import_module("tqdm")
     _import_module("onnxruntime")
     svod_state.TQDM_AVAILABLE = True
@@ -227,7 +251,7 @@ except ImportError:
         print_info("Restarting import after installation...")
         _import_module("cv2")
         _import_module("numpy")
-        _import_module("openvino")
+        _import_openvino_optional()
         _import_module("onnxruntime")
         try:
             _import_module("tqdm")

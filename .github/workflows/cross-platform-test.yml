@@ -36,10 +36,7 @@ jobs:
           - os: macos-latest
             python: "3.11"
             install: full
-          # torch 2.8 has no macOS x86_64 wheel, so Intel macOS stays a version smoke test.
-          - os: macos-13
-            python: "3.11"
-            install: smoke
+          # macos-13 (Intel) dropped: runners routinely queue past the 24h limit.
 
     steps:
       - uses: actions/checkout@v4
