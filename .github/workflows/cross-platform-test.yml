@@ -18,7 +18,7 @@ jobs:
   test:
     name: ${{ matrix.os }} / py${{ matrix.python }} (${{ matrix.install }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -48,11 +48,22 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      # Linux CUDA torch wheels are huge and have been OOM/shutdown-killing pytest on ubuntu.
+      - name: Install dependencies (Linux CPU torch)
+        if: matrix.install == 'full' && runner.os == 'Linux'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+          grep -vE '^(torch|torchvision)==' requirements.txt > /tmp/svod-reqs.txt
+          python -m pip install -r /tmp/svod-reqs.txt
+          python -m pip install pytest-timeout
+
       - name: Install dependencies
-        if: matrix.install == 'full'
+        if: matrix.install == 'full' && runner.os != 'Linux'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip install pytest-timeout
 
       - name: Show version
         run: python video_orientation_detector.py --version
@@ -62,5 +73,10 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
           TF_CPP_MIN_LOG_LEVEL: "3"
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          NUMEXPR_NUM_THREADS: "1"
+          VECLIB_MAXIMUM_THREADS: "1"
         run: |
-          python -m pytest tests/ --cov=video_orientation_detector --cov=svod_detector --cov=svod_bootstrap --cov=svod_cli --cov=svod_models --cov=svod_statistics --cov=svod_state --cov-report=term-missing --cov-fail-under=30
+          python -m pytest tests/ --timeout=120 --timeout-method=thread --cov=video_orientation_detector --cov=svod_detector --cov=svod_bootstrap --cov=svod_cli --cov=svod_models --cov=svod_statistics --cov=svod_state --cov-report=term-missing --cov-fail-under=30
